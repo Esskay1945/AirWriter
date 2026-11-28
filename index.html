@@ -62,16 +62,16 @@
                 <span class="group-label">Saved Strokes</span>
                 <div id="snapshot-gallery" class="snapshot-gallery">
                     <!-- Snapshots will be added here -->
-                    <p class="empty-msg">Stop pointing to save</p>
+                    <p class="empty-msg">Release pinch to save</p>
                 </div>
             </div>
 
             <div class="instructions">
                 <h3>Quick Guide</h3>
                 <ul>
-                    <li><strong>Extend Index Finger:</strong> Start Writing</li>
-                    <li><strong>Hold Open Palm:</strong> Clear Canvas</li>
-                    <li><strong>Make a Fist:</strong> Download Art</li>
+                    <li><strong>Pinch thumb and index finger</strong> to write. Release to lift the pen.</li>
+                    <li><strong>Hold an open palm</strong> to clear the page.</li>
+                    <li><strong>Hold a fist</strong> to download your drawing.</li>
                 </ul>
             </div>
         </div>
@@ -84,16 +84,32 @@
 
 
             <div id="flash-effect" class="flash-effect"></div>
+            <div class="fps-counter glass-panel">
+                FPS: <span id="fps-val">0</span>
+            </div>
         </div>
 
-        <!-- FPS Counter -->
-        <div class="fps-counter glass-panel">
-            FPS: <span id="fps-val">0</span>
-        </div>
+        <section class="glass-panel transcript-panel" aria-labelledby="transcript-title">
+            <h2 id="transcript-title">Recognized text</h2>
+            <p id="recognition-status">Write separate letters. Move down to start a new line.</p>
+            <div id="recognized-text" class="recognized-text" aria-label="Recognized handwriting" tabindex="0"></div>
+            <button id="copy-text" class="secondary-btn" type="button" disabled>Copy text</button>
+        </section>
     </div>
 
-    <!-- Core App Logic -->
-    <script defer src="script.js"></script>
+    <dialog id="correct-translation" class="correction-dialog">
+        <form method="dialog">
+            <label for="correct-character">Correct character</label>
+            <input id="correct-character" type="text" maxlength="1" pattern="[A-Za-z0-9]"
+                title="Enter one letter or digit. Leave blank to remove it." autocomplete="off">
+            <div class="correction-actions">
+                <button class="primary-btn" value="save">Save</button>
+                <button class="secondary-btn" value="cancel" formnovalidate>Cancel</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script type="module" src="script.js"></script>
 </body>
 
 </html>

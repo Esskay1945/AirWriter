@@ -1,3 +1,6 @@
+import { clearTranscript, recognizeStroke } from './transcript.js';
+import { createPinchTracker } from './pinch.js';
+
 const videoElement = document.getElementById('input-video');
 const canvasElement = document.getElementById('output-canvas');
 const writingCanvas = document.getElementById('writing-canvas');
@@ -15,8 +18,12 @@ const gallery = document.getElementById('snapshot-gallery');
 const flashOverlay = document.getElementById('flash-effect');
 
 const retryBtn = document.getElementById('manual-start-btn');
-const smoothingAlpha = 0.45;
-const palmHoldMs = 650;
+let trackPinch = createPinchTracker();
+let strokePoints = [];
+let pageAspect = null;
+const palmHoldMs = 900;
+const fistHoldMs = 350;
+let fistStarted = null;
 let lastPoint = null;
 let lastGesture = 'None';
 let palmStarted = null;
@@ -58,6 +65,9 @@ brushSizeInput.addEventListener('input', (e) => {
 
 function clearCanvas() {
     lastPoint = null;
+    strokePoints = [];
+    pageAspect = null;
+    clearTranscript();
     writingCtx.clearRect(0, 0, writingCanvas.width, writingCanvas.height);
 }
 
@@ -100,17 +110,6 @@ function recognizeGesture(landmarks) {
         }
     }
 
-    // Index Finger Pointing Check
-    // Index tip (8) above its PIP joint (6) AND other fingers folded
-    const isIndexExtended = landmarks[8].y < landmarks[6].y;
-    const isMiddleFolded = landmarks[12].y > landmarks[10].y;
-    const isRingFolded = landmarks[16].y > landmarks[14].y;
-    const isPinkyFolded = landmarks[20].y > landmarks[18].y;
-
-    if (isIndexExtended && isMiddleFolded && isRingFolded && isPinkyFolded) {
-        return "Pointing";
-    }
-
     if (fistCandidate && extendedCount === 0) {
         return "Fist";
     }
@@ -141,11 +140,13 @@ function saveSnapshot() {
 function drawPoint(tip) {
     const x = (1 - tip.x) * writingCanvas.width;
     const y = tip.y * writingCanvas.height;
-    const scale = Math.max(writingCanvas.clientWidth / writingCanvas.width,
+    const scale = Math.min(writingCanvas.clientWidth / writingCanvas.width,
         writingCanvas.clientHeight / writingCanvas.height);
     const size = currentBrushSize / scale;
     writingCtx.beginPath();
     if (lastPoint) {
+        const movement = Math.hypot(x - lastPoint.x, y - lastPoint.y);
+        const smoothingAlpha = Math.min(0.88, 0.38 + 19 * movement / writingCanvas.height);
         const nextX = lastPoint.x + smoothingAlpha * (x - lastPoint.x);
         const nextY = lastPoint.y + smoothingAlpha * (y - lastPoint.y);
         writingCtx.strokeStyle = currentBrushColor;
@@ -161,10 +162,20 @@ function drawPoint(tip) {
         writingCtx.fill();
         lastPoint = { x, y };
     }
+    pageAspect ??= writingCanvas.width / writingCanvas.height;
+    const point = { x: lastPoint.x / writingCanvas.width * pageAspect,
+        y: lastPoint.y / writingCanvas.height };
+    const previous = strokePoints.at(-1);
+    if (!previous || Math.hypot(point.x - previous.x, point.y - previous.y) > 0.0015) {
+        strokePoints.push(point);
+    }
 }
 
 function finishStroke() {
-    if (lastPoint) saveSnapshot();
+    if (!lastPoint) return;
+    recognizeStroke(strokePoints);
+    saveSnapshot();
+    strokePoints = [];
     lastPoint = null;
 }
 
@@ -180,7 +191,8 @@ function onResults(results) {
     canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
 
     const landmarks = results.multiHandLandmarks?.[0];
-    const gesture = recognizeGesture(landmarks);
+    const pinch = trackPinch({ landmarks, aspect: writingCanvas.width / writingCanvas.height, now });
+    const gesture = pinch === 'open' ? recognizeGesture(landmarks) : 'Pinching';
     gestureText.textContent = gesture;
     setStatus(landmarks ? 'Tracking Active' : 'Searching for hand...', Boolean(landmarks));
 
@@ -189,8 +201,8 @@ function onResults(results) {
         drawConnectors(canvasCtx, mirrored, HAND_CONNECTIONS, { color: '#6c5ce7', lineWidth: 1 });
         drawLandmarks(canvasCtx, mirrored, { color: '#ffffff', lineWidth: 0.5, radius: 1.5 });
     }
-    if (gesture === 'Pointing') drawPoint(landmarks[8]);
-    else finishStroke();
+    if (pinch === 'open' || pinch === 'restart') finishStroke();
+    if (pinch === 'draw' || pinch === 'restart') drawPoint(landmarks[8]);
 
     if (gesture === 'Open Palm') {
         if (lastGesture !== gesture) palmStarted = now;
@@ -199,7 +211,13 @@ function onResults(results) {
             palmStarted = null;
         }
     }
-    if (gesture === 'Fist' && lastGesture !== gesture) triggerScreenshot();
+    if (gesture === 'Fist') {
+        if (lastGesture !== gesture) fistStarted = now;
+        if (fistStarted !== null && now - fistStarted >= fistHoldMs) {
+            triggerScreenshot();
+            fistStarted = null;
+        }
+    }
     lastGesture = gesture;
 }
 
@@ -216,7 +234,8 @@ function stopCamera() {
     canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
     gestureText.textContent = lastGesture = 'None';
     fpsVal.textContent = '0';
-    palmStarted = lastTime = null;
+    palmStarted = fistStarted = lastTime = null;
+    trackPinch = createPinchTracker();
     // The frame loop closes the model after any pending inference finishes.
     if (!current.processing) closeHands(current);
 }
@@ -289,7 +308,7 @@ async function initApp() {
             locateFile: file => new URL(file, document.getElementById('hands-library').src).href
         });
         current.hands.setOptions({
-            maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7
+            maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.55
         });
         current.hands.onResults(results => {
             if (session === current) onResults(results);
