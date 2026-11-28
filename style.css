@@ -30,7 +30,10 @@ body {
     width: 100vw;
     height: 100vh;
     position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(215px, 280px) minmax(0, 1fr) minmax(200px, 270px);
+    gap: 12px;
+    padding: 12px;
 }
 
 .glass-panel {
@@ -43,17 +46,12 @@ body {
 }
 
 .main-panel {
-    position: absolute;
+    min-height: 0;
     overflow-y: auto;
-    left: 30px;
-    top: 30px;
-    bottom: 30px;
-    width: 320px;
-    padding: 30px;
-    z-index: 100;
+    padding: 20px;
     display: flex;
     flex-direction: column;
-    gap: 30px;
+    gap: 22px;
 }
 
 header h1 {
@@ -344,6 +342,9 @@ header h1 {
     width: 100%;
     height: 100%;
     position: relative;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 20px;
     background: #000;
 }
 
@@ -376,13 +377,13 @@ header h1 {
 .input-video {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     transform: rotateY(180deg);
 }
 
 .output-canvas,
 .writing-canvas {
-    object-fit: cover;
+    object-fit: contain;
     pointer-events: none;
     position: absolute;
     top: 0;
@@ -537,38 +538,135 @@ header h1 {
 
 .fps-counter {
     position: absolute;
-    right: 30px;
-    top: 30px;
-    padding: 10px 15px;
+    right: 10px;
+    top: 10px;
+    z-index: 7;
+    padding: 8px 12px;
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.8rem;
-    color: var(--accent);
+    color: var(--text-secondary);
 }
 
-@media (max-width: 700px) {
+.transcript-panel {
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px;
+}
+
+.transcript-panel h2 {
+    font-size: 1.1rem;
+}
+
+#recognition-status {
+    min-height: 2.5em;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+.recognized-text {
+    min-height: 3.5rem;
+    flex: 1;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 10px;
+    background: var(--bg-dark);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    font: 1.7rem/1.35 "Times New Roman", "Liberation Serif", serif;
+}
+
+.recognized-letter {
+    display: inline;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    background: transparent;
+    cursor: pointer;
+    user-select: text;
+}
+
+.recognized-letter:hover,
+.recognized-letter.uncertain {
+    text-decoration: underline dotted;
+    text-underline-offset: 0.15em;
+}
+
+#copy-text:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.correction-dialog {
+    margin: auto;
+    padding: 18px;
+    max-width: calc(100vw - 28px);
+    background: #191922;
+    color: var(--text-primary);
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+}
+
+.correction-dialog::backdrop {
+    background: rgb(0 0 0 / 0.65);
+}
+
+.correction-dialog form {
+    display: grid;
+    gap: 12px;
+}
+
+.correction-dialog input {
+    width: 100%;
+    padding: 8px;
+}
+
+.correction-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+@media (max-width: 900px) {
     .app-container {
-        flex-direction: column;
         height: 100dvh;
+        grid-template-columns: minmax(0, 1fr) minmax(200px, 32%);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 235px);
     }
-
     .visualization-area {
-        order: -1;
-        height: 48%;
-        flex-shrink: 0;
+        grid-column: 1;
+        grid-row: 1;
     }
-
+    .transcript-panel {
+        grid-column: 1;
+        grid-row: 2;
+    }
     .main-panel {
-        position: static;
-        width: 100%;
-        min-height: 0;
-        flex: 1;
-        padding: 18px;
-        gap: 18px;
+        grid-column: 2;
+        grid-row: 1 / 3;
     }
+}
 
-    .fps-counter {
-        top: 8px;
-        right: 8px;
-        z-index: 7;
+@media (max-width: 560px) {
+    .app-container {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+    .visualization-area {
+        order: -2;
+        flex: 0 0 48dvh;
+    }
+    .transcript-panel {
+        order: -1;
+        flex: 0 0 215px;
+    }
+    .main-panel {
+        flex-shrink: 0;
+        overflow: visible;
     }
 }
