@@ -14,41 +14,40 @@ const brushSizeInput = document.getElementById('brush-size');
 const gallery = document.getElementById('snapshot-gallery');
 const flashOverlay = document.getElementById('flash-effect');
 
-// State variables
-let lastX = 0;
-let lastY = 0;
-let smoothedX = 0;
-let smoothedY = 0;
-let isDrawing = false;
-let drawStartTime = 0;
-
-let drawBuffer = 0; // Confidence buffer for drawing
-const DRAW_BUFFER_MAX = 5; // Frames to persist drawing state
-
-let lastFistState = false;
+const retryBtn = document.getElementById('manual-start-btn');
+const smoothingAlpha = 0.45;
+const palmHoldMs = 650;
+let lastPoint = null;
+let lastGesture = 'None';
+let palmStarted = null;
 let currentBrushColor = '#ff3e3e';
-let currentBrushSize = 8;
-let lastTime = 0;
+let currentBrushSize = Number(brushSizeInput.value);
+let lastTime = null;
 
-// EMA Smoothing factor (0 to 1, higher = smoother but more lag)
-const smoothingAlpha = 0.45; // Responsive smoothing
+// Store ink in camera coordinates. CSS applies the same centered crop to all three layers.
+function sizeToVideo() {
+    const width = videoElement.videoWidth;
+    const height = videoElement.videoHeight;
+    if (!width || !height || (width === writingCanvas.width && height === writingCanvas.height)) return;
 
-// Initialize canvases
-function resizeCanvases() {
-    canvasElement.width = window.innerWidth;
-    canvasElement.height = window.innerHeight;
-    writingCanvas.width = window.innerWidth;
-    writingCanvas.height = window.innerHeight;
+    const previous = document.createElement('canvas');
+    previous.width = writingCanvas.width;
+    previous.height = writingCanvas.height;
+    previous.getContext('2d').drawImage(writingCanvas, 0, 0);
+    finishStroke();
+    canvasElement.width = writingCanvas.width = width;
+    canvasElement.height = writingCanvas.height = height;
+    writingCtx.drawImage(previous, 0, 0, width, height);
 }
-
-window.addEventListener('resize', resizeCanvases);
-resizeCanvases();
+videoElement.addEventListener('resize', sizeToVideo);
 
 // Controls
 colorBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-        colorBtns.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        colorBtns.forEach(b => {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-pressed', String(b === btn));
+        });
         currentBrushColor = btn.getAttribute('data-color');
     });
 });
@@ -57,10 +56,12 @@ brushSizeInput.addEventListener('input', (e) => {
     currentBrushSize = parseInt(e.target.value);
 });
 
-clearBtn.addEventListener('click', () => {
+function clearCanvas() {
+    lastPoint = null;
     writingCtx.clearRect(0, 0, writingCanvas.width, writingCanvas.height);
-    gallery.innerHTML = '<p class="empty-msg">Release finger to save</p>';
-});
+}
+
+clearBtn.addEventListener('click', clearCanvas);
 
 function triggerScreenshot() {
     // Visual flash
@@ -81,20 +82,6 @@ downloadBtn.addEventListener('click', triggerScreenshot);
 function recognizeGesture(landmarks) {
     if (!landmarks) return "None";
 
-    const thumbTip = landmarks[4];
-    const indexTip = landmarks[8];
-    const dist = Math.sqrt(
-        Math.pow(thumbTip.x - indexTip.x, 2) +
-        Math.pow(thumbTip.y - indexTip.y, 2)
-    );
-
-    const wrist = landmarks[0];
-    const indexMcp = landmarks[5];
-    const handScale = Math.sqrt(
-        Math.pow(wrist.x - indexMcp.x, 2) +
-        Math.pow(wrist.y - indexMcp.y, 2)
-    );
-
     // Gestures check
     const fingerTips = [8, 12, 16, 20];
     const fingerJoints = [6, 10, 14, 18];
@@ -107,7 +94,7 @@ function recognizeGesture(landmarks) {
             extendedCount++;
         }
         // Fist Check (Tips below MCP joints)
-        const mcpJoint = i === 0 ? 5 : (i === 1 ? 9 : (i === 2 ? 13 : 17));
+        const mcpJoint = fingerTips[i] - 3;
         if (landmarks[fingerTips[i]].y < landmarks[mcpJoint].y) {
             fistCandidate = false;
         }
@@ -144,175 +131,183 @@ function saveSnapshot() {
     item.className = 'snapshot-item';
     item.innerHTML = `<img src="${dataURL}" alt="Strokes">`;
 
-    if (gallery.firstChild) {
-        gallery.insertBefore(item, gallery.firstChild);
-    } else {
-        gallery.appendChild(item);
-    }
+    gallery.prepend(item);
 
     if (gallery.children.length > 10) {
-        gallery.removeChild(gallery.lastChild);
+        gallery.lastElementChild.remove();
     }
+}
+
+function drawPoint(tip) {
+    const x = (1 - tip.x) * writingCanvas.width;
+    const y = tip.y * writingCanvas.height;
+    const scale = Math.max(writingCanvas.clientWidth / writingCanvas.width,
+        writingCanvas.clientHeight / writingCanvas.height);
+    const size = currentBrushSize / scale;
+    writingCtx.beginPath();
+    if (lastPoint) {
+        const nextX = lastPoint.x + smoothingAlpha * (x - lastPoint.x);
+        const nextY = lastPoint.y + smoothingAlpha * (y - lastPoint.y);
+        writingCtx.strokeStyle = currentBrushColor;
+        writingCtx.lineWidth = size;
+        writingCtx.lineCap = 'round';
+        writingCtx.moveTo(lastPoint.x, lastPoint.y);
+        writingCtx.lineTo(nextX, nextY);
+        writingCtx.stroke();
+        lastPoint = { x: nextX, y: nextY };
+    } else {
+        writingCtx.fillStyle = currentBrushColor;
+        writingCtx.arc(x, y, size / 2, 0, Math.PI * 2);
+        writingCtx.fill();
+        lastPoint = { x, y };
+    }
+}
+
+function finishStroke() {
+    if (lastPoint) saveSnapshot();
+    lastPoint = null;
+}
+
+function setStatus(message, active = false) {
+    statusText.textContent = message;
+    statusText.className = active ? 'value status-active' : 'value status-inactive';
 }
 
 function onResults(results) {
-    const currTime = performance.now();
-    const fps = Math.round(1000 / (currTime - lastTime));
-    lastTime = currTime;
-    fpsVal.innerText = fps;
-
-    canvasCtx.save();
+    const now = performance.now();
+    if (lastTime !== null && now > lastTime) fpsVal.textContent = Math.round(1000 / (now - lastTime));
+    lastTime = now;
     canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
 
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        statusText.innerText = "Tracking Active";
-        statusText.className = "value status-active";
+    const landmarks = results.multiHandLandmarks?.[0];
+    const gesture = recognizeGesture(landmarks);
+    gestureText.textContent = gesture;
+    setStatus(landmarks ? 'Tracking Active' : 'Searching for hand...', Boolean(landmarks));
 
-        const landmarks = results.multiHandLandmarks[0];
-        const gesture = recognizeGesture(landmarks);
-        gestureText.innerText = gesture;
-
-        // Visual feedback (Skeleton)
-        const mirroredLandmarks = landmarks.map(l => ({ ...l, x: 1 - l.x }));
-        drawConnectors(canvasCtx, mirroredLandmarks, HAND_CONNECTIONS, { color: '#6c5ce7', lineWidth: 1 });
-        drawLandmarks(canvasCtx, mirroredLandmarks, { color: '#ffffff', lineWidth: 0.5, radius: 1.5 });
-
-        const indexTip = landmarks[8];
-        const cx = (1 - indexTip.x) * writingCanvas.width;
-        const cy = indexTip.y * writingCanvas.height;
-
-        // EMA Smoothing
-        smoothedX = (cx * smoothingAlpha) + (smoothedX * (1 - smoothingAlpha));
-        smoothedY = (cy * smoothingAlpha) + (smoothedY * (1 - smoothingAlpha));
-
-        // Drawing Handling with Buffering
-        if (gesture === "Pointing") {
-            drawBuffer = DRAW_BUFFER_MAX;
-            if (isDrawing) {
-                writingCtx.beginPath();
-                writingCtx.strokeStyle = currentBrushColor;
-                writingCtx.lineWidth = currentBrushSize;
-                writingCtx.lineCap = 'round';
-                writingCtx.lineJoin = 'round';
-                writingCtx.moveTo(lastX, lastY);
-                writingCtx.lineTo(smoothedX, smoothedY);
-                writingCtx.stroke();
-            } else {
-                drawStartTime = performance.now();
-                smoothedX = cx;
-                smoothedY = cy;
-                isDrawing = true;
-            }
-            lastX = smoothedX;
-            lastY = smoothedY;
-        } else {
-            if (isDrawing && drawBuffer > 0) {
-                drawBuffer--;
-                writingCtx.beginPath();
-                writingCtx.strokeStyle = currentBrushColor;
-                writingCtx.lineWidth = currentBrushSize;
-                writingCtx.lineCap = 'round';
-                writingCtx.lineJoin = 'round';
-                writingCtx.moveTo(lastX, lastY);
-                writingCtx.lineTo(smoothedX, smoothedY);
-                writingCtx.stroke();
-                lastX = smoothedX;
-                lastY = smoothedY;
-            } else if (isDrawing) {
-                if (performance.now() - drawStartTime > 200) {
-                    saveSnapshot();
-                }
-                isDrawing = false;
-            } else {
-                smoothedX = cx;
-                smoothedY = cy;
-            }
-        }
-
-        // Fist Action (Screenshot)
-        if (gesture === "Fist") {
-            if (!lastFistState) {
-                triggerScreenshot();
-            }
-            lastFistState = true;
-        } else {
-            lastFistState = false;
-        }
-    } else {
-        if (isDrawing) {
-            saveSnapshot();
-        }
-        statusText.innerText = "Searching for hand...";
-        statusText.className = "value status-inactive";
-        gestureText.innerText = "None";
-        isDrawing = false;
+    if (landmarks) {
+        const mirrored = landmarks.map(point => ({ ...point, x: 1 - point.x }));
+        drawConnectors(canvasCtx, mirrored, HAND_CONNECTIONS, { color: '#6c5ce7', lineWidth: 1 });
+        drawLandmarks(canvasCtx, mirrored, { color: '#ffffff', lineWidth: 0.5, radius: 1.5 });
     }
+    if (gesture === 'Pointing') drawPoint(landmarks[8]);
+    else finishStroke();
 
-    canvasCtx.restore();
+    if (gesture === 'Open Palm') {
+        if (lastGesture !== gesture) palmStarted = now;
+        if (palmStarted !== null && now - palmStarted >= palmHoldMs) {
+            clearCanvas();
+            palmStarted = null;
+        }
+    }
+    if (gesture === 'Fist' && lastGesture !== gesture) triggerScreenshot();
+    lastGesture = gesture;
 }
 
-const hands = new Hands({
-    locateFile: (file) => {
-        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
-    }
-});
+let session = null;
 
-hands.setOptions({
-    maxNumHands: 1,
-    modelComplexity: 1,
-    minDetectionConfidence: 0.7,
-    minTrackingConfidence: 0.7
-});
+function stopCamera() {
+    const current = session;
+    if (!current) return;
+    session = null;
+    cancelAnimationFrame(current.frame);
+    current.stream?.getTracks().forEach(track => track.stop());
+    videoElement.srcObject = null;
+    finishStroke();
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    gestureText.textContent = lastGesture = 'None';
+    fpsVal.textContent = '0';
+    palmStarted = lastTime = null;
+    // The frame loop closes the model after any pending inference finishes.
+    if (!current.processing) closeHands(current);
+}
 
-hands.onResults(onResults);
+function closeHands(current) {
+    current.hands?.close().catch(error => console.error('Tracker cleanup failed', error));
+}
 
-const camera = new Camera(videoElement, {
-    onFrame: async () => {
-        await hands.send({ image: videoElement });
-    },
-    width: 1280,
-    height: 720
-});
+function showFailure(message) {
+    stopCamera();
+    setStatus(message);
+    retryBtn.hidden = false;
+}
 
-// Initialize Camera and App
-async function initApp() {
-    statusText.innerText = "Initializing hands...";
-
+async function processFrame(current) {
+    if (current !== session) return;
     try {
-        statusText.innerText = "Starting camera...";
-        await camera.start();
-        statusText.innerText = "Camera Active";
-        statusText.className = "value status-active";
-    } catch (e) {
-        console.error("Camera startup error:", e);
-        statusText.innerText = "Permission Required";
-        statusText.className = "value status-inactive";
-
-        // Fallback for browsers requiring a gesture
-        if (!document.getElementById('manual-start-btn')) {
-            const fallbackBtn = document.createElement('button');
-            fallbackBtn.id = 'manual-start-btn';
-            fallbackBtn.innerText = "Enable Camera";
-            fallbackBtn.className = "primary-btn";
-            fallbackBtn.style.marginTop = "15px";
-            fallbackBtn.style.width = "100%";
-
-            fallbackBtn.onclick = async () => {
-                try {
-                    statusText.innerText = "Requesting access...";
-                    await camera.start();
-                    fallbackBtn.remove();
-                    statusText.innerText = "Camera Active";
-                    statusText.className = "value status-active";
-                } catch (err) {
-                    console.error("Manual camera start failed:", err);
-                    alert("Camera failed: " + err.message + "\n\nPlease ensure your browser allows camera access for this site.");
-                }
-            };
-            document.querySelector('.status-section').appendChild(fallbackBtn);
+        if (videoElement.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+            videoElement.currentTime !== current.videoTime) {
+            current.videoTime = videoElement.currentTime;
+            current.processing = true;
+            await current.hands.send({ image: videoElement });
         }
+    } catch (error) {
+        console.error('Hand tracking failed', error);
+        if (session === current) showFailure('Hand tracking failed. Check your connection and retry.');
+    } finally {
+        current.processing = false;
+        if (session !== current) closeHands(current);
+    }
+    if (session === current) current.frame = requestAnimationFrame(() => processFrame(current));
+}
+
+async function initApp() {
+    if (session) return;
+    retryBtn.hidden = true;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setStatus('Camera access requires HTTPS or localhost and a camera-capable browser.');
+        return;
+    }
+    if (!window.Hands || !window.drawConnectors || !window.drawLandmarks || !window.HAND_CONNECTIONS) {
+        setStatus('Hand tracking could not load. Check your connection and reload.');
+        retryBtn.textContent = 'Reload';
+        retryBtn.onclick = () => location.reload();
+        retryBtn.hidden = false;
+        return;
+    }
+
+    const current = {};
+    session = current;
+    setStatus('Starting camera...');
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        if (session !== current) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+        current.stream = stream;
+        stream.getVideoTracks()[0].addEventListener('ended', () => {
+            if (session === current) showFailure('Camera disconnected. Reconnect it and retry.');
+        });
+        videoElement.srcObject = stream;
+        await videoElement.play();
+        if (session !== current) return;
+        sizeToVideo();
+        setStatus('Loading hand tracker...');
+        current.hands = new Hands({
+            locateFile: file => new URL(file, document.getElementById('hands-library').src).href
+        });
+        current.hands.setOptions({
+            maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7
+        });
+        current.hands.onResults(results => {
+            if (session === current) onResults(results);
+        });
+        processFrame(current);
+    } catch (error) {
+        if (session !== current) return;
+        console.error('Startup failed', error);
+        const messages = {
+            NotAllowedError: 'Camera access denied. Allow camera access and retry.',
+            NotFoundError: 'No camera found. Connect a webcam and retry.',
+            NotReadableError: 'Camera unavailable. Close other camera apps and retry.'
+        };
+        showFailure(messages[error.name] || 'Could not start the camera or tracker. Please retry.');
     }
 }
 
-// Start the application
+retryBtn.onclick = initApp;
+window.addEventListener('pagehide', stopCamera);
+window.addEventListener('pageshow', event => { if (event.persisted) initApp(); });
 initApp();

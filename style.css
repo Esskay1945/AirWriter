@@ -44,6 +44,7 @@ body {
 
 .main-panel {
     position: absolute;
+    overflow-y: auto;
     left: 30px;
     top: 30px;
     bottom: 30px;
@@ -179,7 +180,6 @@ header h1 {
     height: 4px;
     border-radius: 5px;
     background: var(--glass-border);
-    outline: none;
 }
 
 .slider::-webkit-slider-thumb {
@@ -193,6 +193,7 @@ header h1 {
 }
 
 .gallery-section {
+    min-height: 95px;
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -381,6 +382,8 @@ header h1 {
 
 .output-canvas,
 .writing-canvas {
+    object-fit: cover;
+    pointer-events: none;
     position: absolute;
     top: 0;
     left: 0;
@@ -540,4 +543,32 @@ header h1 {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.8rem;
     color: var(--accent);
+}
+
+@media (max-width: 700px) {
+    .app-container {
+        flex-direction: column;
+        height: 100dvh;
+    }
+
+    .visualization-area {
+        order: -1;
+        height: 48%;
+        flex-shrink: 0;
+    }
+
+    .main-panel {
+        position: static;
+        width: 100%;
+        min-height: 0;
+        flex: 1;
+        padding: 18px;
+        gap: 18px;
+    }
+
+    .fps-counter {
+        top: 8px;
+        right: 8px;
+        z-index: 7;
+    }
 }

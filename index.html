@@ -10,9 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=JetBrains+Mono&display=swap"
         rel="stylesheet">
     <!-- MediaPipe Libraries -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+    <script id="hands-library" defer src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
         crossorigin="anonymous"></script>
 </head>
 
@@ -34,21 +33,22 @@
                     <span class="label">Gesture:</span>
                     <span id="gesture-detected" class="value">None</span>
                 </div>
+                <button id="manual-start-btn" class="primary-btn" hidden>Retry camera</button>
             </div>
 
             <div class="controls">
                 <div class="control-group">
                     <span class="group-label">Brush Color</span>
                     <div class="color-picker">
-                        <div class="color-btn active" data-color="#ff3e3e" style="background: #ff3e3e;"></div>
-                        <div class="color-btn" data-color="#3eff84" style="background: #3eff84;"></div>
-                        <div class="color-btn" data-color="#3e84ff" style="background: #3e84ff;"></div>
-                        <div class="color-btn" data-color="#ffcc3e" style="background: #ffcc3e;"></div>
+                        <button class="color-btn active" data-color="#ff3e3e" style="background: #ff3e3e;" aria-label="Red brush" aria-pressed="true"></button>
+                        <button class="color-btn" data-color="#3eff84" style="background: #3eff84;" aria-label="Green brush" aria-pressed="false"></button>
+                        <button class="color-btn" data-color="#3e84ff" style="background: #3e84ff;" aria-label="Blue brush" aria-pressed="false"></button>
+                        <button class="color-btn" data-color="#ffcc3e" style="background: #ffcc3e;" aria-label="Yellow brush" aria-pressed="false"></button>
                     </div>
                 </div>
 
                 <div class="control-group">
-                    <span class="group-label">Brush Size</span>
+                    <label class="group-label" for="brush-size">Brush Size</label>
                     <input type="range" id="brush-size" min="2" max="20" value="8" class="slider">
                 </div>
 
@@ -62,7 +62,7 @@
                 <span class="group-label">Saved Strokes</span>
                 <div id="snapshot-gallery" class="snapshot-gallery">
                     <!-- Snapshots will be added here -->
-                    <p class="empty-msg">Release pinch to save</p>
+                    <p class="empty-msg">Stop pointing to save</p>
                 </div>
             </div>
 
@@ -70,15 +70,15 @@
                 <h3>Quick Guide</h3>
                 <ul>
                     <li><strong>Extend Index Finger:</strong> Start Writing</li>
-                    <li><strong>Open Palm:</strong> Clear Canvas</li>
-                    <li><strong>Look at Camera:</strong> Stay centered</li>
+                    <li><strong>Hold Open Palm:</strong> Clear Canvas</li>
+                    <li><strong>Make a Fist:</strong> Download Art</li>
                 </ul>
             </div>
         </div>
 
         <!-- Video & Canvas Area -->
         <div class="visualization-area">
-            <video id="input-video" class="input-video" playsinline></video>
+            <video id="input-video" class="input-video" muted playsinline></video>
             <canvas id="output-canvas" class="output-canvas"></canvas>
             <canvas id="writing-canvas" class="writing-canvas"></canvas>
 
@@ -93,7 +93,7 @@
     </div>
 
     <!-- Core App Logic -->
-    <script src="script.js"></script>
+    <script defer src="script.js"></script>
 </body>
 
 </html>

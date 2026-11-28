@@ -6,7 +6,7 @@ A real-time hand gesture detection application that lets you draw in the air usi
 
 ## 📖 About
 
-Air Writer transforms your hand into a virtual paintbrush, enabling you to create digital art through intuitive gestures captured by your webcam. Using Google's MediaPipe hand tracking technology, the application recognizes finger positions in real-time and translates them into natural drawing movements on a digital canvas. Simply point your index finger to draw, make a fist to save your artwork, or show an open palm to start fresh. No special hardware required—just a webcam and your creativity.
+Air Writer transforms your hand into a virtual paintbrush, enabling you to create digital art through intuitive gestures captured by your webcam. Using Google's MediaPipe hand tracking technology, the application recognizes finger positions in real-time and translates them into natural drawing movements on a digital canvas. Simply point your index finger to draw, make a fist to save your artwork, or hold an open palm briefly to start fresh. No special hardware required—just a webcam and your creativity.
 
 ## 🎨 Features
 
@@ -14,7 +14,7 @@ Air Writer transforms your hand into a virtual paintbrush, enabling you to creat
 - **Gesture Recognition**: 
   - ☝️ Index finger pointing to draw
   - ✊ Fist gesture to download your artwork
-  - ✋ Open palm to clear canvas
+  - ✋ Hold an open palm to clear the canvas
 - **Customizable Brush**: Choose from 4 colors and adjustable brush sizes (2-20px)
 - **Auto-save Strokes**: Automatically captures and displays your drawing strokes
 - **Live FPS Counter**: Monitor performance in real-time
@@ -77,7 +77,7 @@ No installation required! Just allow camera access and start drawing in the air.
 ### Controls
 - **Change Color**: Click the color buttons in the control panel
 - **Adjust Brush Size**: Use the slider to change brush thickness
-- **Clear Canvas**: Click "Clear Canvas" or show an open palm gesture
+- **Clear Canvas**: Click "Clear Canvas" or hold an open palm for about two-thirds of a second. Saved snapshots stay in the gallery
 - **Download Art**: Click "Download Art" or make a fist gesture
 - **View Saved Strokes**: Check the "Saved Strokes" gallery on the left panel
 
@@ -87,7 +87,7 @@ No installation required! Just allow camera access and start drawing in the air.
 |---------|--------|
 | ☝️ **Pointing** (Index finger extended, others folded) | Draw on canvas |
 | ✊ **Fist** (All fingers closed) | Take screenshot |
-| ✋ **Open Palm** (All fingers extended) | Clear canvas |
+| ✋ **Hold Open Palm** (All fingers extended) | Clear canvas |
 
 ## 🏗️ Project Structure
 
@@ -120,7 +120,7 @@ minTrackingConfidence: 0.7
 
 // Drawing Smoothing
 smoothingAlpha: 0.45  // EMA smoothing factor (0-1)
-DRAW_BUFFER_MAX: 5    // Frame buffer for drawing persistence
+palmHoldMs: 650       // Hold before clearing the canvas
 ```
 
 ### Gesture Recognition Logic
@@ -138,7 +138,7 @@ The app uses landmark positions to detect gestures:
 Edit the color picker in `index.html`:
 
 ```html
-<div class="color-btn" data-color="#YOUR_COLOR" style="background: #YOUR_COLOR;"></div>
+<button class="color-btn" data-color="#YOUR_COLOR" style="background: #YOUR_COLOR;" aria-label="New brush color" aria-pressed="false"></button>
 ```
 
 ### Adjusting Smoothing
@@ -146,7 +146,7 @@ Edit the color picker in `index.html`:
 Modify the smoothing factor in `script.js`:
 
 ```javascript
-const smoothingAlpha = 0.45; // Higher = smoother but more lag (0-1)
+const smoothingAlpha = 0.45; // Higher = faster response, less smoothing (0-1)
 ```
 
 ### Changing Brush Size Range
